@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>圣诞帽头像工坊 · AI 自动识脸戴圣诞帽</title>
+    <meta
+      name="description"
+      content="纯本地浏览器 AI 自动识别人脸并精准佩戴圣诞帽，支持多人脸、毛绒圣诞帽、麋鹿角、节日相框、微信圆形预览与高清无水印导出，零上传保护隐私。"
+    />
+    <meta name="theme-color" content="#071612" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230c231c'/%3E%3Cpath d='M12 44 C18 18 36 10 50 24 L42 30 C35 24 27 28 24 44 Z' fill='%23d92b3a'/%3E%3Crect x='9' y='41' width='38' height='11' rx='5.5' fill='%23fff8ee'/%3E%3Ccircle cx='51' cy='27' r='6' fill='%23fff8ee'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./css/style.css" />
+  </head>
+  <body>
+    <canvas id="snow-canvas" class="snow-canvas" aria-hidden="true"></canvas>
+    <div class="ambient-glow ambient-glow-top" aria-hidden="true"></div>
+    <div class="ambient-glow ambient-glow-bottom" aria-hidden="true"></div>
+
+    <div class="app-shell">
+      <header class="top-header">
+        <div class="brand">
+          <div class="brand-badge" aria-hidden="true">🎅</div>
+          <div class="brand-text">
+            <h1>圣诞帽头像工坊</h1>
+            <p>AI 自动识别人物头顶 · 多人脸精准贴合 · 纯静态零服务器</p>
+          </div>
+        </div>
+
+        <div class="header-badges">
+          <div id="engine-status" class="status-pill status-loading" role="status" aria-live="polite">
+            <span class="status-dot"></span>
+            <span id="engine-status-text">AI 引擎预热中...</span>
+          </div>
+          <div class="privacy-pill" title="全部识别与合成均在您的浏览器本地运行，不向任何服务器上传照片">
+            <span aria-hidden="true">🔒</span>
+            <span>100% 本地处理 · 不上传照片</span>
+          </div>
+        </div>
+      </header>
+
+      <main class="studio-layout">
+        <!-- 左侧：上传区与交互画布工作台 -->
+        <section class="stage-column">
+          <div class="glass-card stage-card" id="drop-zone">
+            <!-- 拖拽悬停遮罩 -->
+            <div class="drag-overlay" id="drag-overlay" aria-hidden="true">
+              <div class="drag-overlay-box">
+                <span class="drag-icon">🎄</span>
+                <strong>松开鼠标即可替换头像</strong>
+                <span>支持 JPG / PNG / WebP 本地图片</span>
+              </div>
+            </div>
+
+            <!-- 初始空状态：上传 + 示例头像 -->
+            <div class="empty-state" id="empty-state">
+              <div class="empty-hero">
+                <div class="hero-ornament" aria-hidden="true">
+                  <span class="ornament-ring"></span>
+                  <span class="ornament-emoji">✨</span>
+                </div>
+                <h2>给你的头像戴上一顶圣诞帽</h2>
+                <p>
+                  自动识别真人单人或多人合影的头顶角度并精准佩戴；动漫、萌宠头像也会自动放置默认圣诞帽，拖拽即刻微调。
+                </p>
+
+                <div class="upload-actions">
+                  <button type="button" class="btn btn-primary btn-lg" id="btn-upload-hero">
+                    <span>📷</span>
+                    <span>上传本地头像</span>
+                  </button>
+                </div>
+                <p class="upload-hint">支持拖拽图片到此处，或直接按 <kbd>Ctrl</kbd> + <kbd>V</kbd> 粘贴截图</p>
+              </div>
+
+              <div class="samples-block">
+                <div class="samples-header">
+                  <span>没有现成图片？点选示例头像一键试玩</span>
+                </div>
+                <div class="samples-grid" id="samples-grid"></div>
+              </div>
+            </div>
+
+            <!-- 激活态：交互编辑工作台 -->
+            <div class="editor-workspace hidden" id="editor-workspace">
+              <!-- 画布顶部快捷操作栏 -->
+              <div class="stage-toolbar">
+                <div class="toolbar-group">
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-change-image">
+                    <span>🖼</span>
+                    <span>换图</span>
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-redetect">
+                    <span>✨</span>
+                    <span>重新识别</span>
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-add-hat">
+                    <span>＋</span>
+                    <span>新增帽子</span>
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-hats">
+                    <span>清空</span>
+                  </button>
+                </div>
+
+                <div class="toolbar-group">
+                  <div class="segmented-control" role="group" aria-label="画幅比例切换">
+                    <button
+                      type="button"
+                      class="seg-btn active"
+                      data-crop-mode="original"
+                      id="btn-crop-original"
+                    >
+                      原图比例
+                    </button>
+                    <button
+                      type="button"
+                      class="seg-btn"
+                      data-crop-mode="square"
+                      id="btn-crop-square"
+                    >
+                      1:1 头像
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-sm toggle-btn"
+                    id="btn-circle-guide"
+                    aria-pressed="false"
+                    title="在画布上显示微信/圆形头像裁切参考线"
+                  >
+                    <span>◯</span>
+                    <span>圆形参考线</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- 交互画布视口 -->
+              <div class="canvas-viewport" id="canvas-viewport">
+                <canvas id="editor-canvas" aria-label="圣诞帽头像编辑画布"></canvas>
+
+                <div class="canvas-loading hidden" id="canvas-loading">
+                  <div class="spinner"></div>
+                  <span id="canvas-loading-text">正在识别人脸位置...</span>
+                </div>
+              </div>
+
+              <!-- 识别结果提示与微信圆形实时预览条 -->
+              <div class="stage-footer">
+                <div class="stage-tip" id="stage-tip">
+                  点击画布上的帽子即可拖拽移动、右下角缩放旋转、右上角翻转或左上角删除。
+                </div>
+
+                <div class="wechat-preview-card" title="微信/圆形头像实时效果预览">
+                  <div class="wechat-avatars">
+                    <canvas id="preview-circle-lg" width="128" height="128" class="circle-thumb lg"></canvas>
+                    <canvas id="preview-circle-sm" width="88" height="88" class="circle-thumb sm"></canvas>
+                  </div>
+                  <div class="wechat-meta">
+                    <strong>圆形头像预览</strong>
+                    <span id="canvas-dimensions">原图尺寸</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 快速切换示例条（进入编辑态后依然可一键切换示例） -->
+          <div class="quick-samples-bar hidden" id="quick-samples-bar">
+            <span class="quick-samples-label">切换示例：</span>
+            <div class="quick-samples-list" id="quick-samples-list"></div>
+          </div>
+        </section>
+
+        <!-- 右侧：圣诞帽、微调与节日装饰面板 -->
+        <aside class="controls-column">
+          <div class="glass-card controls-card">
+            <!-- 1. 圣诞帽款式选择 -->
+            <section class="control-section">
+              <div class="section-head">
+                <div>
+                  <h3>圣诞头饰</h3>
+                  <span class="section-sub" id="hat-scope-hint">点选即可佩戴或切换款式</span>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-xs btn-subtle hidden"
+                  id="btn-apply-all-hats"
+                  title="将当前头饰款式应用到画面中全部人物"
+                >
+                  全部换同款
+                </button>
+              </div>
+              <div class="hats-grid" id="hats-grid"></div>
+            </section>
+
+            <!-- 2. 当前选中帽子的精准微调 -->
+            <section class="control-section fine-tune-section" id="fine-tune-section">
+              <div class="section-head">
+                <div>
+                  <h3>精准微调</h3>
+                  <span class="section-sub" id="selection-status-text">点击画布上的帽子开启微调</span>
+                </div>
+                <div class="fine-tune-actions">
+                  <button
+                    type="button"
+                    class="btn btn-xs btn-subtle"
+                    id="btn-flip-hat"
+                    disabled
+                    title="水平翻转当前选中的帽子 (快捷键 F)"
+                  >
+                    ⇄ 翻转
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-xs btn-danger-soft"
+                    id="btn-delete-hat"
+                    disabled
+                    title="删除当前选中的帽子 (快捷键 Delete)"
+                  >
+                    删除
+                  </button>
+                </div>
+              </div>
+
+              <div class="sliders-stack" id="sliders-stack">
+                <label class="slider-row">
+                  <span class="slider-label">大小</span>
+                  <input
+                    type="range"
+                    id="slider-scale"
+                    min="10"
+                    max="130"
+                    step="1"
+                    value="40"
+                    disabled
+                  />
+                  <span class="slider-value" id="value-scale">40%</span>
+                </label>
+
+                <label class="slider-row">
+                  <span class="slider-label">旋转</span>
+                  <input
+                    type="range"
+                    id="slider-rotation"
+                    min="-180"
+                    max="180"
+                    step="1"
+                    value="0"
+                    disabled
+                  />
+                  <span class="slider-value" id="value-rotation">0°</span>
+                </label>
+              </div>
+            </section>
+
+            <!-- 3. 节日相框与氛围叠加 -->
+            <section class="control-section">
+              <div class="section-head">
+                <div>
+                  <h3>节日相框</h3>
+                  <span class="section-sub">高清程序化绘制，导出清晰无锯齿</span>
+                </div>
+              </div>
+              <div class="chip-grid" id="frames-grid"></div>
+            </section>
+
+            <section class="control-section">
+              <div class="section-head">
+                <div>
+                  <h3>冬日氛围</h3>
+                  <span class="section-sub">轻度光晕与飘雪层次</span>
+                </div>
+              </div>
+              <div class="chip-grid chip-grid-4" id="overlays-grid"></div>
+            </section>
+
+            <!-- 4. 导出与保存 -->
+            <div class="export-bar">
+              <button type="button" class="btn btn-primary btn-export" id="btn-download" disabled>
+                <span>⬇</span>
+                <span>一键下载高清 PNG</span>
+              </button>
+              <button
+                type="button"
+                class="btn btn-gold-outline btn-export-sub"
+                id="btn-open-save-modal"
+                disabled
+              >
+                <span>📱</span>
+                <span>生成图片（微信 / 手机长按保存）</span>
+              </button>
+            </div>
+          </div>
+        </aside>
+      </main>
+
+      <footer class="app-footer">
+        <p>
+          🎄 圣诞快乐！本工具为纯静态前端网页，基于开源 MediaPipe 人脸关键点模型在浏览器本地运行，可直接部署于 GitHub Pages。
+        </p>
+      </footer>
+    </div>
+
+    <!-- 隐藏文件选择器 -->
+    <input type="file" id="file-input" accept="image/*" class="sr-only" />
+
+    <!-- 导出预览 / 移动端长按保存弹窗 -->
+    <div
+      class="modal-backdrop hidden"
+      id="save-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="save-modal-title"
+    >
+      <div class="modal-card glass-card">
+        <div class="modal-head">
+          <div>
+            <h3 id="save-modal-title">圣诞头像已生成</h3>
+            <p id="save-modal-meta">高清无水印 PNG</p>
+          </div>
+          <button type="button" class="icon-close-btn" id="btn-close-modal" aria-label="关闭弹窗">
+            ✕
+          </button>
+        </div>
+
+        <div class="modal-body">
+          <div class="export-preview-wrap" id="export-preview-wrap">
+            <img id="export-preview-img" alt="已生成的圣诞帽头像" />
+          </div>
+          <p class="mobile-save-tip">
+            📱 <strong>手机 / 微信用户</strong>：长按上方图片，选择「保存到相册」即可直接设为头像
+          </p>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="btn-toggle-modal-shape">
+            ◯ 预览圆形裁切
+          </button>
+          <button type="button" class="btn btn-primary" id="btn-modal-download">
+            ⬇ 保存到本地
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 轻提示容器 -->
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>
