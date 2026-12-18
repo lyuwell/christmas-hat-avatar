@@ -5,8 +5,8 @@
  * - 支持圆形微信头像实时预览、参考线遮罩与高清无水印 PNG 导出
  */
 
-import { getHatById, loadImage } from './assets.js';
-import { drawFrame, drawOverlay } from './decorations.js';
+import { getHatById, loadImage } from './assets.js?v=2';
+import { drawFrame, drawOverlay } from './decorations.js?v=2';
 
 const HANDLE_RADIUS_CSS = 15;
 const HANDLE_HIT_PADDING = 10;

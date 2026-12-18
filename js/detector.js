@@ -55,7 +55,7 @@ async function fetchBytesWithProgress(url, onProgress) {
   const timer = setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT_MS);
 
   try {
-    const res = await fetch(url, { signal: controller.signal, cache: 'force-cache' });
+    const res = await fetch(url, { signal: controller.signal, cache: 'default' });
     if (!res.ok) {
       throw new Error(`资源下载失败 (${res.status}): ${url}`);
     }

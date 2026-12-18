@@ -3,15 +3,15 @@
  * 负责串联本地 MediaPipe 人脸识别、交互画布编辑器、素材/装饰面板、圆形预览与多端导出保存。
  */
 
-import { FRAMES, HATS, OVERLAYS, SAMPLES, loadImage, preloadAllHats } from './assets.js';
+import { FRAMES, HATS, OVERLAYS, SAMPLES, loadImage, preloadAllHats } from './assets.js?v=2';
 import {
   detectFaces,
   initFaceDetector,
   isFaceDetectorReady,
   onDetectorStatus,
-} from './detector.js';
-import { AvatarEditor } from './editor.js';
-import { initSnowBackground } from './snow.js';
+} from './detector.js?v=2';
+import { AvatarEditor } from './editor.js?v=2';
+import { initSnowBackground } from './snow.js?v=2';
 
 const $ = (id) => document.getElementById(id);
 
