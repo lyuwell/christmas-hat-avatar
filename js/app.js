@@ -4,7 +4,12 @@
  */
 
 import { FRAMES, HATS, OVERLAYS, SAMPLES, loadImage, preloadAllHats } from './assets.js';
-import { detectFaces, initFaceDetector } from './detector.js';
+import {
+  detectFaces,
+  initFaceDetector,
+  isFaceDetectorReady,
+  onDetectorStatus,
+} from './detector.js';
 import { AvatarEditor } from './editor.js';
 import { initSnowBackground } from './snow.js';
 
@@ -34,6 +39,7 @@ const els = {
   editorCanvas: $('editor-canvas'),
   canvasLoading: $('canvas-loading'),
   canvasLoadingText: $('canvas-loading-text'),
+  btnSkipDetect: $('btn-skip-detect'),
   stageTip: $('stage-tip'),
   previewCircleLg: $('preview-circle-lg'),
   previewCircleSm: $('preview-circle-sm'),
@@ -70,7 +76,7 @@ const els = {
 let currentObjectUrl = null;
 let currentImageEl = null;
 let lastExportResult = null;
-let isDetecting = false;
+let detectJobSeq = 0;
 
 const editor = new AvatarEditor(els.editorCanvas, {
   onChange: (state) => syncUI(state),
@@ -229,19 +235,38 @@ async function loadAvatarFromUrl(url, label = '头像') {
 }
 
 async function runAutoDetect(img = currentImageEl, label = '') {
-  if (!img || isDetecting) return;
-  isDetecting = true;
-  setCanvasLoading(true, '正在自动识别人物头顶位置...');
+  if (!img) return;
+  const jobId = ++detectJobSeq;
+  setCanvasLoading(
+    true,
+    isFaceDetectorReady() ? '正在自动识别人物头顶位置...' : '首次加载本地 AI 模型，请稍候...'
+  );
 
-  try {
-    await initFaceDetector((msg) => {
+  // 实时把模型下载进度同步到画布遮罩与顶部状态栏
+  const unsub = onDetectorStatus((msg) => {
+    if (jobId !== detectJobSeq) return;
+    if (!isFaceDetectorReady()) {
       setEngineBadge('loading', msg);
       setCanvasLoading(true, msg);
-    });
+    }
+  });
+
+  try {
+    await initFaceDetector();
+    if (jobId !== detectJobSeq) return;
+
     setEngineBadge('ready', '本地 AI 已就绪');
+    setCanvasLoading(true, '正在自动识别人物头顶位置...');
+
+    // 让浏览器先绘制一帧，避免识别期间遮罩文字未刷新
+    await new Promise((r) => requestAnimationFrame(r));
+    if (jobId !== detectJobSeq) return;
 
     const faces = await detectFaces(img);
+    if (jobId !== detectJobSeq) return;
+
     const result = await editor.applyDetectedFaces(faces, editor.activeHatId);
+    if (jobId !== detectJobSeq) return;
 
     if (result.mode === 'auto') {
       const tip =
@@ -260,16 +285,31 @@ async function runAutoDetect(img = currentImageEl, label = '') {
       showToast('未检测到真人人脸，已放置默认圣诞帽供手动微调', 'warn');
     }
   } catch (err) {
+    if (jobId !== detectJobSeq) return;
     console.error('[App] Auto-detection failed, using fallback:', err);
     setEngineBadge('error', 'AI 识别不可用（已切手动模式）');
     await editor.applyDetectedFaces([], editor.activeHatId);
     els.stageTip.textContent =
-      '当前浏览器暂不支持自动识别，已为你放置默认圣诞帽，可自由拖拽、缩放和旋转。';
-    showToast('自动识别初始化失败，已切换至手动戴帽模式', 'warn');
+      '当前网络或浏览器暂未完成自动识别，已为你放置默认圣诞帽，可自由拖拽、缩放和旋转。';
+    showToast('自动识别未能完成，已切换至手动戴帽模式', 'warn');
   } finally {
-    isDetecting = false;
-    setCanvasLoading(false);
+    unsub();
+    if (jobId === detectJobSeq) {
+      setCanvasLoading(false);
+    }
   }
+}
+
+async function skipWaitingAndManualHat() {
+  detectJobSeq += 1;
+  setCanvasLoading(false);
+  if (!editor.hasImage()) return;
+  if (editor.hats.length === 0) {
+    await editor.applyDetectedFaces([], editor.activeHatId);
+  }
+  els.stageTip.textContent =
+    '已跳过等待并放置默认圣诞帽，你可以直接拖拽微调；待顶部 AI 引擎就绪后也可随时点击「重新识别」。';
+  showToast('已切换手动戴帽，直接拖拽帽子即可调整');
 }
 
 function setCanvasLoading(visible, text = '正在处理...') {
@@ -484,7 +524,8 @@ function bindEvents() {
     }
   });
 
-  // 画布顶部工具栏
+  // 画布顶部工具栏与跳过按钮
+  els.btnSkipDetect.addEventListener('click', skipWaitingAndManualHat);
   els.btnRedetect.addEventListener('click', () => runAutoDetect(currentImageEl));
   els.btnAddHat.addEventListener('click', async () => {
     await editor.addManualHat(editor.activeHatId);

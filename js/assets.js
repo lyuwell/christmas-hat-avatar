@@ -136,9 +136,20 @@ export function loadImage(src) {
   }
   const promise = new Promise((resolve, reject) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = (err) => {
+    if (!src.startsWith('blob:') && !src.startsWith('data:')) {
+      img.crossOrigin = 'anonymous';
+    }
+    img.onload = async () => {
+      try {
+        if (typeof img.decode === 'function') {
+          await img.decode();
+        }
+      } catch {
+        // 忽略部分浏览器对已加载图片的 decode 报错
+      }
+      resolve(img);
+    };
+    img.onerror = () => {
       imageCache.delete(src);
       reject(new Error(`图片加载失败: ${src}`));
     };

@@ -596,16 +596,22 @@ body {
 .canvas-loading {
   position: absolute;
   inset: 0;
-  background: rgba(6, 19, 15, 0.72);
+  background: rgba(6, 19, 15, 0.78);
   backdrop-filter: blur(5px);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 12px;
+  padding: 16px;
+  text-align: center;
   font-size: 13.5px;
   color: var(--gold-bright);
   z-index: 10;
+}
+
+.loading-skip-btn {
+  margin-top: 4px;
 }
 
 .spinner {
