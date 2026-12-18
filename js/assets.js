@@ -107,19 +107,19 @@ export const SAMPLES = [
   {
     id: 'portrait',
     name: '冬日人像',
-    desc: '单人自动贴合',
+    desc: '单人头像试玩',
     src: './assets/samples/sample-portrait.jpg',
   },
   {
     id: 'couple',
     name: '双人合影',
-    desc: '多人同时戴帽',
+    desc: '多顶帽子试玩',
     src: './assets/samples/sample-couple.jpg',
   },
   {
     id: 'cat',
     name: '可爱橘猫',
-    desc: '萌宠兜底微调',
+    desc: '萌宠头像试玩',
     src: './assets/samples/sample-cat.jpg',
   },
 ];

@@ -6,10 +6,10 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>圣诞帽头像工坊 · AI 自动识脸戴圣诞帽</title>
+    <title>圣诞帽头像工坊 · 极速手动戴圣诞帽</title>
     <meta
       name="description"
-      content="纯本地浏览器 AI 自动识别人脸并精准佩戴圣诞帽，支持多人脸、毛绒圣诞帽、麋鹿角、节日相框、微信圆形预览与高清无水印导出，零上传保护隐私。"
+      content="免下载模型、秒开即用的圣诞帽头像制作工坊，支持真人/动漫/萌宠头像、7款毛绒圣诞帽与麋鹿角、多顶帽子自由拖拽缩放旋转、节日相框、微信圆形预览与高清无水印导出。"
     />
     <meta name="theme-color" content="#071612" />
     <link
@@ -17,7 +17,7 @@
       type="image/svg+xml"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230c231c'/%3E%3Cpath d='M12 44 C18 18 36 10 50 24 L42 30 C35 24 27 28 24 44 Z' fill='%23d92b3a'/%3E%3Crect x='9' y='41' width='38' height='11' rx='5.5' fill='%23fff8ee'/%3E%3Ccircle cx='51' cy='27' r='6' fill='%23fff8ee'/%3E%3C/svg%3E"
     />
-    <link rel="stylesheet" href="./css/style.css?v=2" />
+    <link rel="stylesheet" href="./css/style.css?v=3" />
   </head>
   <body>
     <canvas id="snow-canvas" class="snow-canvas" aria-hidden="true"></canvas>
@@ -30,16 +30,16 @@
           <div class="brand-badge" aria-hidden="true">🎅</div>
           <div class="brand-text">
             <h1>圣诞帽头像工坊</h1>
-            <p>AI 自动识别人物头顶 · 多人脸精准贴合 · 纯静态零服务器</p>
+            <p>极速免模型 · 自由拖拽贴合 · 纯静态零服务器</p>
           </div>
         </div>
 
         <div class="header-badges">
-          <div id="engine-status" class="status-pill status-loading" role="status" aria-live="polite">
+          <div class="status-pill status-ready">
             <span class="status-dot"></span>
-            <span id="engine-status-text">AI 引擎预热中...</span>
+            <span>极速版 · 免等待秒开</span>
           </div>
-          <div class="privacy-pill" title="全部识别与合成均在您的浏览器本地运行，不向任何服务器上传照片">
+          <div class="privacy-pill" title="全部图片合成均在您的浏览器本地运行，不向任何服务器上传照片">
             <span aria-hidden="true">🔒</span>
             <span>100% 本地处理 · 不上传照片</span>
           </div>
@@ -68,7 +68,7 @@
                 </div>
                 <h2>给你的头像戴上一顶圣诞帽</h2>
                 <p>
-                  自动识别真人单人或多人合影的头顶角度并精准佩戴；动漫、萌宠头像也会自动放置默认圣诞帽，拖拽即刻微调。
+                  无需等待下载 AI 模型，上传任意真人、动漫或萌宠头像即可直接拖拽戴帽，支持单指移动、双指缩放旋转与多顶帽子叠加。
                 </p>
 
                 <div class="upload-actions">
@@ -97,11 +97,7 @@
                     <span>🖼</span>
                     <span>换图</span>
                   </button>
-                  <button type="button" class="btn btn-ghost btn-sm" id="btn-redetect">
-                    <span>✨</span>
-                    <span>重新识别</span>
-                  </button>
-                  <button type="button" class="btn btn-ghost btn-sm" id="btn-add-hat">
+                  <button type="button" class="btn btn-subtle btn-sm" id="btn-add-hat">
                     <span>＋</span>
                     <span>新增帽子</span>
                   </button>
@@ -146,24 +142,12 @@
               <!-- 交互画布视口 -->
               <div class="canvas-viewport" id="canvas-viewport">
                 <canvas id="editor-canvas" aria-label="圣诞帽头像编辑画布"></canvas>
-
-                <div class="canvas-loading hidden" id="canvas-loading">
-                  <div class="spinner"></div>
-                  <span id="canvas-loading-text">正在识别人脸位置...</span>
-                  <button
-                    type="button"
-                    class="btn btn-subtle btn-xs loading-skip-btn"
-                    id="btn-skip-detect"
-                  >
-                    跳过等待，直接手动戴帽
-                  </button>
-                </div>
               </div>
 
-              <!-- 识别结果提示与微信圆形实时预览条 -->
+              <!-- 操作提示与微信圆形实时预览条 -->
               <div class="stage-footer">
                 <div class="stage-tip" id="stage-tip">
-                  点击画布上的帽子即可拖拽移动、右下角缩放旋转、右上角翻转或左上角删除。
+                  拖动帽子放到头顶，右下角（或双指）缩放旋转，右上角水平翻转，左上角删除。
                 </div>
 
                 <div class="wechat-preview-card" title="微信/圆形头像实时效果预览">
@@ -180,7 +164,7 @@
             </div>
           </div>
 
-          <!-- 快速切换示例条（进入编辑态后依然可一键切换示例） -->
+          <!-- 快速切换示例条 -->
           <div class="quick-samples-bar hidden" id="quick-samples-bar">
             <span class="quick-samples-label">切换示例：</span>
             <div class="quick-samples-list" id="quick-samples-list"></div>
@@ -195,13 +179,13 @@
               <div class="section-head">
                 <div>
                   <h3>圣诞头饰</h3>
-                  <span class="section-sub" id="hat-scope-hint">点选即可佩戴或切换款式</span>
+                  <span class="section-sub" id="hat-scope-hint">上传头像后点击即可佩戴或换款</span>
                 </div>
                 <button
                   type="button"
                   class="btn btn-xs btn-subtle hidden"
                   id="btn-apply-all-hats"
-                  title="将当前头饰款式应用到画面中全部人物"
+                  title="将当前头饰款式应用到画面中全部帽子"
                 >
                   全部换同款
                 </button>
@@ -312,7 +296,7 @@
 
       <footer class="app-footer">
         <p>
-          🎄 圣诞快乐！本工具为纯静态前端网页，基于开源 MediaPipe 人脸关键点模型在浏览器本地运行，可直接部署于 GitHub Pages。
+          🎄 圣诞快乐！本工具为纯静态前端网页，100% 在本地浏览器内合成，无需下载模型、不上传照片，可直接部署于 GitHub Pages。
         </p>
       </footer>
     </div>
@@ -362,6 +346,6 @@
     <!-- 轻提示容器 -->
     <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-    <script type="module" src="./js/app.js?v=2"></script>
+    <script type="module" src="./js/app.js?v=3"></script>
   </body>
 </html>

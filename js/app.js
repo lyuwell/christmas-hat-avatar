@@ -1,24 +1,16 @@
 /**
- * 圣诞帽头像工坊主控脚本
- * 负责串联本地 MediaPipe 人脸识别、交互画布编辑器、素材/装饰面板、圆形预览与多端导出保存。
+ * 圣诞帽头像工坊主控脚本（极速免模型版）
+ * 零 AI 模型下载，上传或选择头像后秒开即可直接拖拽、缩放、旋转、多顶叠加与高清导出。
  */
 
-import { FRAMES, HATS, OVERLAYS, SAMPLES, loadImage, preloadAllHats } from './assets.js?v=2';
-import {
-  detectFaces,
-  initFaceDetector,
-  isFaceDetectorReady,
-  onDetectorStatus,
-} from './detector.js?v=2';
-import { AvatarEditor } from './editor.js?v=2';
-import { initSnowBackground } from './snow.js?v=2';
+import { FRAMES, HATS, OVERLAYS, SAMPLES, loadImage, preloadAllHats } from './assets.js?v=3';
+import { AvatarEditor } from './editor.js?v=3';
+import { initSnowBackground } from './snow.js?v=3';
 
 const $ = (id) => document.getElementById(id);
 
 const els = {
   snowCanvas: $('snow-canvas'),
-  engineStatus: $('engine-status'),
-  engineStatusText: $('engine-status-text'),
   dropZone: $('drop-zone'),
   emptyState: $('empty-state'),
   editorWorkspace: $('editor-workspace'),
@@ -29,7 +21,6 @@ const els = {
 
   btnUploadHero: $('btn-upload-hero'),
   btnChangeImage: $('btn-change-image'),
-  btnRedetect: $('btn-redetect'),
   btnAddHat: $('btn-add-hat'),
   btnClearHats: $('btn-clear-hats'),
   btnCropOriginal: $('btn-crop-original'),
@@ -37,9 +28,6 @@ const els = {
   btnCircleGuide: $('btn-circle-guide'),
 
   editorCanvas: $('editor-canvas'),
-  canvasLoading: $('canvas-loading'),
-  canvasLoadingText: $('canvas-loading-text'),
-  btnSkipDetect: $('btn-skip-detect'),
   stageTip: $('stage-tip'),
   previewCircleLg: $('preview-circle-lg'),
   previewCircleSm: $('preview-circle-sm'),
@@ -74,9 +62,7 @@ const els = {
 };
 
 let currentObjectUrl = null;
-let currentImageEl = null;
 let lastExportResult = null;
-let detectJobSeq = 0;
 
 const editor = new AvatarEditor(els.editorCanvas, {
   onChange: (state) => syncUI(state),
@@ -90,26 +76,8 @@ function init() {
   renderOverlaysGrid();
   bindEvents();
 
-  // 后台预加载圣诞帽素材与本地 AI 模型，提升首次戴帽速度
+  // 预加载 7 款圣诞帽素材，点选零延迟
   preloadAllHats();
-  warmupDetector();
-}
-
-async function warmupDetector() {
-  setEngineBadge('loading', 'AI 引擎预热中...');
-  try {
-    await initFaceDetector((msg) => setEngineBadge('loading', msg));
-    setEngineBadge('ready', '本地 AI 已就绪');
-  } catch (err) {
-    console.error('[App] Detector warmup failed:', err);
-    setEngineBadge('error', 'AI 引擎降级（支持手动戴帽）');
-  }
-}
-
-function setEngineBadge(type, text) {
-  els.engineStatus.classList.remove('status-loading', 'status-ready', 'status-error');
-  els.engineStatus.classList.add(`status-${type}`);
-  els.engineStatusText.textContent = text;
 }
 
 // ==================== 动态渲染面板 ====================
@@ -119,7 +87,6 @@ function renderSampleButtons() {
   els.quickSamplesList.innerHTML = '';
 
   SAMPLES.forEach((sample) => {
-    // 首页示例卡片
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'sample-card';
@@ -133,7 +100,6 @@ function renderSampleButtons() {
     card.addEventListener('click', () => loadAvatarFromUrl(sample.src, sample.name));
     els.samplesGrid.appendChild(card);
 
-    // 编辑态快捷切换胶囊
     const pill = document.createElement('button');
     pill.type = 'button';
     pill.className = 'quick-sample-pill';
@@ -197,7 +163,7 @@ function renderOverlaysGrid() {
   });
 }
 
-// ==================== 图片加载与自动识别流程 ====================
+// ==================== 图片加载与秒开戴帽 ====================
 
 async function loadAvatarFromFile(file) {
   if (!file || !file.type.startsWith('image/')) {
@@ -217,110 +183,27 @@ async function loadAvatarFromFile(file) {
 
 async function loadAvatarFromUrl(url, label = '头像') {
   try {
-    setCanvasLoading(true, '正在载入图片...');
     const img = await loadImage(url);
-    currentImageEl = img;
 
     els.emptyState.classList.add('hidden');
     els.editorWorkspace.classList.remove('hidden');
     els.quickSamplesBar.classList.remove('hidden');
 
     editor.setImage(img);
-    await runAutoDetect(img, label);
+    await editor.placeInitialHat(editor.activeHatId);
+
+    els.stageTip.textContent =
+      '🎄 直接拖动帽子放到头顶，右下角（或双指）缩放旋转，右上角水平翻转，多人合照可点上方「＋ 新增帽子」。';
+    showToast(`${label ? `「${label}」` : '头像'}已载入，直接拖拽圣诞帽调整位置`);
   } catch (err) {
     console.error('[App] Failed to load avatar:', err);
-    setCanvasLoading(false);
     showToast('图片载入失败，请尝试更换一张图片', 'error');
   }
-}
-
-async function runAutoDetect(img = currentImageEl, label = '') {
-  if (!img) return;
-  const jobId = ++detectJobSeq;
-  setCanvasLoading(
-    true,
-    isFaceDetectorReady() ? '正在自动识别人物头顶位置...' : '首次加载本地 AI 模型，请稍候...'
-  );
-
-  // 实时把模型下载进度同步到画布遮罩与顶部状态栏
-  const unsub = onDetectorStatus((msg) => {
-    if (jobId !== detectJobSeq) return;
-    if (!isFaceDetectorReady()) {
-      setEngineBadge('loading', msg);
-      setCanvasLoading(true, msg);
-    }
-  });
-
-  try {
-    await initFaceDetector();
-    if (jobId !== detectJobSeq) return;
-
-    setEngineBadge('ready', '本地 AI 已就绪');
-    setCanvasLoading(true, '正在自动识别人物头顶位置...');
-
-    // 让浏览器先绘制一帧，避免识别期间遮罩文字未刷新
-    await new Promise((r) => requestAnimationFrame(r));
-    if (jobId !== detectJobSeq) return;
-
-    const faces = await detectFaces(img);
-    if (jobId !== detectJobSeq) return;
-
-    const result = await editor.applyDetectedFaces(faces, editor.activeHatId);
-    if (jobId !== detectJobSeq) return;
-
-    if (result.mode === 'auto') {
-      const tip =
-        result.count > 1
-          ? `✨ 已自动识别 ${result.count} 张人脸并戴上圣诞帽！点击任意帽子可单独微调，点击空白处可全员换款。`
-          : `✨ 已自动识别人脸并精准贴合头顶角度，拖动帽子或右下角控制点可自由微调。`;
-      els.stageTip.textContent = tip;
-      showToast(
-        result.count > 1
-          ? `已为 ${result.count} 位人物自动戴上圣诞帽`
-          : `${label ? `「${label}」` : ''}已自动识别并戴上圣诞帽`
-      );
-    } else {
-      els.stageTip.textContent =
-        '🐾 未识别到真人人脸（动漫/萌宠/侧脸），已放置一顶默认圣诞帽，直接拖拽移动和缩放即可。';
-      showToast('未检测到真人人脸，已放置默认圣诞帽供手动微调', 'warn');
-    }
-  } catch (err) {
-    if (jobId !== detectJobSeq) return;
-    console.error('[App] Auto-detection failed, using fallback:', err);
-    setEngineBadge('error', 'AI 识别不可用（已切手动模式）');
-    await editor.applyDetectedFaces([], editor.activeHatId);
-    els.stageTip.textContent =
-      '当前网络或浏览器暂未完成自动识别，已为你放置默认圣诞帽，可自由拖拽、缩放和旋转。';
-    showToast('自动识别未能完成，已切换至手动戴帽模式', 'warn');
-  } finally {
-    unsub();
-    if (jobId === detectJobSeq) {
-      setCanvasLoading(false);
-    }
-  }
-}
-
-async function skipWaitingAndManualHat() {
-  detectJobSeq += 1;
-  setCanvasLoading(false);
-  if (!editor.hasImage()) return;
-  if (editor.hats.length === 0) {
-    await editor.applyDetectedFaces([], editor.activeHatId);
-  }
-  els.stageTip.textContent =
-    '已跳过等待并放置默认圣诞帽，你可以直接拖拽微调；待顶部 AI 引擎就绪后也可随时点击「重新识别」。';
-  showToast('已切换手动戴帽，直接拖拽帽子即可调整');
-}
-
-function setCanvasLoading(visible, text = '正在处理...') {
-  els.canvasLoadingText.textContent = text;
-  els.canvasLoading.classList.toggle('hidden', !visible);
 }
 
 // ==================== UI 状态同步 ====================
 
 function syncUI(state) {
-  // 1. 高亮当前头饰、相框、氛围
   els.hatsGrid.querySelectorAll('.hat-card').forEach((card) => {
     const targetHatId = state.selectedHat ? state.selectedHat.hatId : state.activeHatId;
     card.classList.toggle('active', card.dataset.hatId === targetHatId);
@@ -334,17 +217,15 @@ function syncUI(state) {
     chip.classList.toggle('active', chip.dataset.overlayId === state.overlayId);
   });
 
-  // 2. 顶部画幅与参考线状态
   els.btnCropOriginal.classList.toggle('active', state.cropMode === 'original');
   els.btnCropSquare.classList.toggle('active', state.cropMode === 'square');
   els.btnCircleGuide.classList.toggle('active', state.showCircleGuide);
   els.btnCircleGuide.setAttribute('aria-pressed', String(state.showCircleGuide));
 
-  // 3. 多顶帽子时的「全部换同款」按钮与提示
   const showApplyAll = state.hatCount > 1 && state.selectedHat != null;
   els.btnApplyAllHats.classList.toggle('hidden', !showApplyAll);
   if (!state.hasImage) {
-    els.hatScopeHint.textContent = '点选即可预览默认头饰款式';
+    els.hatScopeHint.textContent = '上传头像后点击即可佩戴或换款';
   } else if (state.selectedHat) {
     els.hatScopeHint.textContent =
       state.hatCount > 1
@@ -353,10 +234,9 @@ function syncUI(state) {
   } else if (state.hatCount > 1) {
     els.hatScopeHint.textContent = `当前将同时为全部 ${state.hatCount} 顶帽子换款`;
   } else {
-    els.hatScopeHint.textContent = '点选即可佩戴或切换款式';
+    els.hatScopeHint.textContent = '点选即可添加或切换头饰款式';
   }
 
-  // 4. 选中帽子微调滑块
   const sel = state.selectedHat;
   const hasSel = Boolean(sel);
   els.btnFlipHat.disabled = !hasSel;
@@ -378,10 +258,8 @@ function syncUI(state) {
       : '点击上方「＋ 新增帽子」添加头饰';
   }
 
-  // 5. 导出按钮可用态与圆形实时预览
   els.btnDownload.disabled = !state.hasImage;
   els.btnOpenSaveModal.disabled = !state.hasImage;
-  els.btnRedetect.disabled = !state.hasImage;
   els.btnAddHat.disabled = !state.hasImage;
   els.btnClearHats.disabled = !state.hasImage || state.hatCount === 0;
 
@@ -463,7 +341,6 @@ function triggerBlobDownload(blob) {
 // ==================== 事件绑定 ====================
 
 function bindEvents() {
-  // 上传入口
   const openPicker = () => {
     els.fileInput.value = '';
     els.fileInput.click();
@@ -524,9 +401,7 @@ function bindEvents() {
     }
   });
 
-  // 画布顶部工具栏与跳过按钮
-  els.btnSkipDetect.addEventListener('click', skipWaitingAndManualHat);
-  els.btnRedetect.addEventListener('click', () => runAutoDetect(currentImageEl));
+  // 画布顶部工具栏
   els.btnAddHat.addEventListener('click', async () => {
     await editor.addManualHat(editor.activeHatId);
     showToast('已新增一顶圣诞帽，拖动至目标位置即可');
@@ -542,7 +417,6 @@ function bindEvents() {
     editor.setShowCircleGuide(!editor.showCircleGuide);
   });
 
-  // 全部换同款
   els.btnApplyAllHats.addEventListener('click', async () => {
     const sel = editor.getSelectedHat();
     const hatId = sel ? sel.hatId : editor.activeHatId;
@@ -629,7 +503,7 @@ function showToast(message, type = 'info') {
   setTimeout(() => {
     el.classList.add('toast-out');
     setTimeout(() => el.remove(), 240);
-  }, 2800);
+  }, 2600);
 }
 
 init();

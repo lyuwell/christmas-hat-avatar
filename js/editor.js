@@ -5,8 +5,8 @@
  * - 支持圆形微信头像实时预览、参考线遮罩与高清无水印 PNG 导出
  */
 
-import { getHatById, loadImage } from './assets.js?v=2';
-import { drawFrame, drawOverlay } from './decorations.js?v=2';
+import { getHatById, loadImage } from './assets.js?v=3';
+import { drawFrame, drawOverlay } from './decorations.js?v=3';
 
 const HANDLE_RADIUS_CSS = 15;
 const HANDLE_HIT_PADDING = 10;
@@ -114,41 +114,23 @@ export class AvatarEditor {
   }
 
   /**
-   * 根据人脸识别结果自动佩戴圣诞帽；未检出人脸时自动进入兜底模式
-   * @param {Array<any>} faces
+   * 载入底图后立即在画面中上方放置一顶默认圣诞帽并选中，开箱即拖
    * @param {string} [hatId]
-   * @returns {Promise<{ mode: 'auto' | 'fallback', count: number }>}
    */
-  async applyDetectedFaces(faces, hatId = this.activeHatId) {
-    this.detectedFaces = Array.isArray(faces) ? faces : [];
+  async placeInitialHat(hatId = this.activeHatId) {
+    if (!this.hasImage()) return null;
     this.activeHatId = hatId;
-    this._updateCropRect();
-
     const hatDef = getHatById(hatId);
     await this._ensureHatImage(hatDef);
 
     this.hats = [];
-    if (this.detectedFaces.length > 0) {
-      this.detectedFaces.forEach((face, idx) => {
-        const item = this._createHatForFace(face, hatDef, idx);
-        this.hats.push(item);
-      });
-      // 单人时默认选中方便直接微调；多人时不强选单个，方便一键切换全员帽子
-      this.selectedUid = this.hats.length === 1 ? this.hats[0].uid : null;
-      this.resize();
-      this.render();
-      this._emitChange();
-      return { mode: 'auto', count: this.hats.length };
-    }
-
-    // 兜底模式：未检出人脸（如动漫/宠物/背影），在画面中上方放置一顶默认帽子并选中
-    const fallbackItem = this._createFallbackHat(hatDef);
-    this.hats.push(fallbackItem);
-    this.selectedUid = fallbackItem.uid;
+    const initialItem = this._createFallbackHat(hatDef);
+    this.hats.push(initialItem);
+    this.selectedUid = initialItem.uid;
     this.resize();
     this.render();
     this._emitChange();
-    return { mode: 'fallback', count: 1 };
+    return initialItem;
   }
 
   /**
